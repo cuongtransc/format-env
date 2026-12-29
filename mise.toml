@@ -1,21 +1,14 @@
+# mise.lock pins each tool's download by checksum. After changing [tools]: mise lock, commit mise.lock.
 [tools]
-go = "1.27"
+go = "1.27.5"
+prek = "0.6.2"
+betterleaks = "1.10.1"
 
 [tasks.setup]
-description = "One command after cloning: enable the pre-commit gate"
+description = "One command after cloning: install the git hooks"
 run = """
-# Without a local hooksPath when the global ct-hook-dispatch exists.
-hooks_dir=$(git config --global --get core.hooksPath) || hooks_dir=
-case "$hooks_dir" in
-  "~") hooks_dir=$HOME ;;
-  "~/"*) hooks_dir="$HOME/${hooks_dir#"~/"}" ;;
-esac
-if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/ct-hook-dispatch" ]; then
-  [ "$(git config --local --get core.hooksPath)" = ".githooks" ] && git config --local --unset core.hooksPath
-  echo 'git hooks: global dispatcher runs .githooks'
-else
-  git config core.hooksPath .githooks
-fi
+set -e
+prek install --hook-type pre-commit
 echo
 echo 'Setup complete. Next:'
 echo '  mise run ci:fast   the gate, also runs on pre-commit'
@@ -45,7 +38,8 @@ fi
 """
 
 # DLV-002 levels. Every check here is hermetic and the whole set runs in seconds, so
-# the three levels run the same steps; the commit hook runs ci:fast.
+# ci:fast and ci run the same steps; ci:full adds the secret scan of the history.
+# The commit hook runs ci:fast.
 [tasks."ci:fast"]
 description = "Format check, lint and tests; the commit hook's level"
 run = """
@@ -62,10 +56,16 @@ mise run ci:fast
 """
 
 [tasks."ci:full"]
-description = "Every check the source tree can run"
+description = "Every check the source tree can run; the pipeline runs it"
 run = """
+set -e
 mise run ci:fast
+mise run security:secrets
 """
+
+[tasks."security:secrets"]
+description = "Scan the whole git history for secrets"
+run = "betterleaks git --no-banner --redact ."
 
 # Asset names must stay fenv_<os>_<arch>: `mise use github:cuongtransc/format-env`
 # picks the release asset by that suffix and installs it as `fenv`.
@@ -78,7 +78,7 @@ version=$(git describe --tags --always --dirty)
 mkdir -p bin
 for os in darwin linux; do
   for arch in amd64 arm64; do
-    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$version" -o "bin/fenv_${os}_${arch}" fenv.go
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -X main.version=$version" -o "bin/fenv_${os}_${arch}" .
     echo "built bin/fenv_${os}_${arch}"
   done
 done
@@ -97,7 +97,7 @@ run = """
 set -e
 bin_dir=${BIN_DIR:-$HOME/.local/bin}
 mkdir -p "$bin_dir"
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe --tags --always --dirty)" -o "$bin_dir/fenv" fenv.go
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe --tags --always --dirty)" -o "$bin_dir/fenv" .
 echo "installed $bin_dir/fenv"
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
