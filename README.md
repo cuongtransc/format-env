@@ -46,7 +46,7 @@ BIN_DIR=$HOME/bin mise run cli:install  # any other directory you can write to
 # Development
 ```sh
 mise run setup   # enable the pre-commit gate (once after cloning)
-mise run ci      # gofmt check, go vet, tests
+mise run ci:fast # gofmt check, go vet, tests (the pre-commit hook runs it)
 mise run fmt     # rewrite sources with gofmt
 mise run build   # release binaries in bin/
 ```
@@ -82,6 +82,9 @@ fenv --version                      # print the version (e.g. fenv v1.2.1)
 fenv --dry-run env prod             # report the key changes, write nothing
 fenv --check-template env           # exit 1 if a secret-like key (…SECRET, …TOKEN, …PASS, …_KEY, …)
                                     #   has a value or a df default instead of {{ .KEY }}
+fenv --check-template --secret-pattern 'DATABASE_URL|REDIS_URL|DSN' env
+                                    # also treat the key names this regexp matches as secret-like
+                                    #   (connection URLs carry a password)
 some-key-extractor | fenv --missing - env
                                     # print, in byte order, the keys the template does not
                                     #   declare (`KEY=` or `# KEY=`); exit 1 if any

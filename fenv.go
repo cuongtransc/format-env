@@ -222,12 +222,13 @@ func ownerNote(path string) string {
 }
 
 // templateProblems lists secret-like keys that carry a literal value or a df default
-// in the template instead of a bare {{ .KEY }} or nothing.
-func templateProblems(tmpl string) []string {
+// in the template instead of a bare {{ .KEY }} or nothing. extra, when not nil, names
+// further secret-like keys (a project's connection URLs, say).
+func templateProblems(tmpl string, extra *regexp.Regexp) []string {
 	var problems []string
 	for _, line := range strings.Split(tmpl, "\n") {
 		m := keyLine.FindStringSubmatch(strings.TrimSpace(line))
-		if m == nil || !secretName.MatchString(m[1]) {
+		if m == nil || !(secretName.MatchString(m[1]) || (extra != nil && extra.MatchString(m[1]))) {
 			continue
 		}
 		rhs := strings.TrimSpace(m[2])
@@ -264,7 +265,9 @@ func missingKeys(tmpl string, keys []string) []string {
 const usage = `Usage:
   fenv --version                          print the version
   fenv [--dry-run] <env_dir> <stages>     render <env_dir>/_template.env into <env_dir>/<stage>.env
-  fenv --check-template <env_dir>         fail if a secret-like key has a value in the template
+  fenv --check-template [--secret-pattern <regexp>] <env_dir>
+                                          fail if a secret-like key has a value in the template;
+                                          the regexp names more secret-like keys
   fenv --missing <keys_file|-> <env_dir>  list the keys (one per line) the template does not declare`
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -274,6 +277,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	dryRun := fl.Bool("dry-run", false, "report key changes, write nothing")
 	checkTemplate := fl.Bool("check-template", false, "only validate the template's secret-like keys")
 	missing := fl.String("missing", "", "file of keys to look up in the template (- for stdin)")
+	secretPattern := fl.String("secret-pattern", "", "regexp of more key names --check-template treats as secret-like")
 	showVersion := fl.Bool("version", false, "print the version")
 	if err := fl.Parse(args); err != nil {
 		return exitError
@@ -297,7 +301,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	switch {
 	case *checkTemplate:
-		bad := templateProblems(string(templateContent))
+		var extra *regexp.Regexp
+		if *secretPattern != "" {
+			if extra, err = regexp.Compile(*secretPattern); err != nil {
+				fmt.Fprintf(stderr, "fenv: --secret-pattern: %v\n", err)
+				return exitError
+			}
+		}
+		bad := templateProblems(string(templateContent), extra)
 		for _, k := range bad {
 			fmt.Fprintf(stdout, "%s: secret-like key must be bare (%s={{ .%s }}) in the template\n", k, k, k)
 		}

@@ -120,7 +120,7 @@ func TestTemplateProblemsFlagSecretLikeKeysWithValues(t *testing.T) {
 		"# PRIVATE_URL=ignored comment",           // a comment is not a key line
 		"PORT={{ df .PORT \"8000\" }}",            // not secret-like
 	}, "\n")
-	got := templateProblems(tmpl)
+	got := templateProblems(tmpl, nil)
 	want := []string{"JWT_SECRET", "STRIPE_TOKEN", "SSH_KEY"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("templateProblems() = %v, want %v", got, want)
@@ -220,5 +220,33 @@ func TestLinesThatAreNotKeyValuePairsAreSkipped(t *testing.T) {
 	got, _ := parseEnv("export\nmy-key=1\n9X=2\nOK=3\n")
 	if !reflect.DeepEqual(got, map[string]string{"OK": "3"}) {
 		t.Fatalf("parseEnv() = %#v", got)
+	}
+}
+
+func TestSecretPatternAddsKeyNamesToTheCheck(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "_template.env"),
+		"DATABASE_URL={{ df .DATABASE_URL \"postgres://u:p@db/app\" }}\nSENTRY_DSN=https://k@sentry/1\nREDIS_URL={{ .REDIS_URL }}\nPORT=8000\n")
+
+	tests := []struct {
+		name string
+		args []string
+		code int
+		out  string
+	}{
+		{"without the flag a connection URL passes", []string{"--check-template", dir}, 0, ""},
+		{"the pattern adds names, bare stays fine", []string{"--check-template", "--secret-pattern", "DATABASE_URL|REDIS_URL|DSN", dir}, 1,
+			"DATABASE_URL: secret-like key must be bare (DATABASE_URL={{ .DATABASE_URL }}) in the template\n" +
+				"SENTRY_DSN: secret-like key must be bare (SENTRY_DSN={{ .SENTRY_DSN }}) in the template\n"},
+		{"a bad pattern is a usage error", []string{"--check-template", "--secret-pattern", "(", dir}, 2, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			code := run(tt.args, strings.NewReader(""), &out, &errOut)
+			if code != tt.code || out.String() != tt.out {
+				t.Fatalf("run(%v) = %d, out %q, err %q; want %d, %q", tt.args, code, out.String(), errOut.String(), tt.code, tt.out)
+			}
+		})
 	}
 }
