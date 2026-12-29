@@ -45,11 +45,20 @@ BIN_DIR=$HOME/bin mise run cli:install  # any other directory you can write to
 
 # Development
 ```sh
-mise run setup   # enable the pre-commit gate (once after cloning)
+mise run setup   # install the git hooks with prek (once after cloning)
 mise run ci:fast # gofmt check, go vet, tests (the pre-commit hook runs it)
 mise run fmt     # rewrite sources with gofmt
 mise run build   # release binaries in bin/
 ```
+The hooks are in `.pre-commit-config.yaml`, run by [prek](https://prek.j178.dev): a secret scan of the
+staged changes, then `ci:fast`. Tools are pinned in `mise.toml` and `mise.lock`.
+
+Sources: `main.go` (flags and exit codes), `render.go` (parse, render, atomic write), `check.go`
+(`--check-template`, `--missing`).
+
+## Release
+Push a tag `vX.Y.Z` on `main`. The `release` workflow runs the checks, builds the four binaries with
+`sha256sums.txt` and publishes the GitHub release.
 # Usage
 
 To use the utility, run it from the command line by specifying the template file and the environment stage you want to generate.
