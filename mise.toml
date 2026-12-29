@@ -18,7 +18,7 @@ else
 fi
 echo
 echo 'Setup complete. Next:'
-echo '  mise run ci      the gate, also runs on pre-commit'
+echo '  mise run ci:fast   the gate, also runs on pre-commit'
 """
 
 [tasks.test]
@@ -44,10 +44,28 @@ if [ -n "$unformatted" ]; then
 fi
 """
 
+# DLV-002 levels. Every check here is hermetic and the whole set runs in seconds, so
+# the three levels run the same steps; the commit hook runs ci:fast.
+[tasks."ci:fast"]
+description = "Format check, lint and tests; the commit hook's level"
+run = """
+set -e
+mise run fmt:check
+mise run lint
+mise run test
+"""
+
 [tasks.ci]
-description = "Read-only gate: format check, lint, tests"
-depends = ["fmt:check", "lint", "test"]
-run = "echo 'ci passed'"
+description = "Run the level a pull request needs"
+run = """
+mise run ci:fast
+"""
+
+[tasks."ci:full"]
+description = "Every check the source tree can run"
+run = """
+mise run ci:fast
+"""
 
 # Asset names must stay fenv_<os>_<arch>: `mise use github:cuongtransc/format-env`
 # picks the release asset by that suffix and installs it as `fenv`.
