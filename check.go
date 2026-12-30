@@ -53,3 +53,25 @@ func missingKeys(tmpl string, keys []string) []string {
 	sort.Strings(missing)
 	return missing
 }
+
+// unusedKeys returns, in byte order, the keys the template sets (uncommented `KEY=`
+// lines) that are not in keys. A commented `# KEY=` line is documentation and is not
+// reported.
+func unusedKeys(tmpl string, keys []string) []string {
+	want := map[string]bool{}
+	for _, k := range keys {
+		want[strings.TrimSpace(k)] = true
+	}
+	seen := map[string]bool{}
+	var unused []string
+	for _, line := range strings.Split(tmpl, "\n") {
+		m := keyLine.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil || want[m[1]] || seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		unused = append(unused, m[1])
+	}
+	sort.Strings(unused)
+	return unused
+}

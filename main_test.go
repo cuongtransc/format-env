@@ -92,3 +92,33 @@ func TestSecretPatternAddsKeyNamesToTheCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestKeysReportsBothDirections(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "_template.env"), "A=1\n# OPTIONAL=\nSTALE=1\n")
+	cases := []struct {
+		name, keys string
+		code       int
+		want       string
+	}{
+		{"same set", "A\nSTALE\nOPTIONAL\n", 0, ""},
+		{"both", "A\nNEW\n", 1, "NEW: in the key list, not declared in the template\nSTALE: in the template, not in the key list\n"},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		code := run([]string{"--keys", "-", dir}, strings.NewReader(c.keys), &out, &bytes.Buffer{})
+		if code != c.code || out.String() != c.want {
+			t.Errorf("%s: run(--keys -) = %d, %q; want %d, %q", c.name, code, out.String(), c.code, c.want)
+		}
+	}
+}
+
+func TestKeysWithAnEmptyListIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "_template.env"), "A=1\n")
+	var errOut bytes.Buffer
+	code := run([]string{"--keys", "-", dir}, strings.NewReader("\n"), &bytes.Buffer{}, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "no keys") {
+		t.Fatalf("run(--keys -) with no keys = %d, %q; want 2 and a message", code, errOut.String())
+	}
+}
