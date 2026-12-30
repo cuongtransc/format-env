@@ -1,0 +1,15 @@
+# Run by prek (https://prek.j178.dev). Install once per clone: mise run setup
+repos:
+  - repo: local
+    hooks:
+      - id: secrets
+        name: no secrets in staged changes (betterleaks)
+        entry: mise exec -- betterleaks git --no-banner --pre-commit --staged --redact .
+        language: system
+        pass_filenames: false
+      - id: ci-fast
+        name: mise run ci:fast
+        # Git exports GIT_DIR to hooks (worktrees); a test that runs git on its own temp repo would write here.
+        entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE mise run -q ci:fast
+        language: system
+        pass_filenames: false
