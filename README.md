@@ -94,6 +94,12 @@ fenv --check-template env           # exit 1 if a secret-like key (â€¦SECRET, â€
 fenv --check-template --secret-pattern 'DATABASE_URL|REDIS_URL|DSN' env
                                     # also treat the key names this regexp matches as secret-like
                                     #   (connection URLs carry a password)
+some-key-extractor | fenv --keys - --check-template env
+                                    # compare the keys the app reads with the template both ways:
+                                    #   a key the template does not declare (`KEY=` or `# KEY=`),
+                                    #   and a key the template sets that is not in the list;
+                                    #   with --check-template both checks run and every finding
+                                    #   is printed; exit 1 if any, exit 2 on an empty key list
 some-key-extractor | fenv --missing - env
                                     # print, in byte order, the keys the template does not
                                     #   declare (`KEY=` or `# KEY=`); exit 1 if any

@@ -33,3 +33,12 @@ func TestMissingKeysCountsCommentedDeclarationsAndUsesByteOrder(t *testing.T) {
 		t.Fatalf("missingKeys() = %v, want %v", got, want)
 	}
 }
+
+func TestUnusedKeysListsUncommentedTemplateKeysTheAppDoesNotRead(t *testing.T) {
+	tmpl := "B=1\nA={{ .A }}\n# OPTIONAL=x\nSTALE=1\n  OLD=2\n"
+	got := unusedKeys(tmpl, []string{"A", " B ", ""})
+	want := []string{"OLD", "STALE"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unusedKeys() = %v, want %v", got, want)
+	}
+}

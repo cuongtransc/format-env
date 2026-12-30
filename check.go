@@ -10,7 +10,7 @@ var (
 	secretName = regexp.MustCompile(`(SECRET|TOKEN|PASSWORD|PASSWD|_PASS$|PRIVATE|(^|_)KEY$|API_KEY|MNEMONIC|SEED)`)
 	bareAction = regexp.MustCompile(`^\{\{\s*\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$`)
 	// A template line that declares KEY, commented or not: `KEY=` or `# KEY=`.
-	declared = regexp.MustCompile(`^(?:#\s*)?([A-Za-z_][A-Za-z0-9_]*)=`)
+	declared = regexp.MustCompile(`^(?:#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=`)
 )
 
 // templateProblems lists secret-like keys that carry a literal value or a df default
@@ -52,4 +52,26 @@ func missingKeys(tmpl string, keys []string) []string {
 	}
 	sort.Strings(missing)
 	return missing
+}
+
+// unusedKeys returns, in byte order, the keys the template sets (uncommented `KEY=`
+// lines) that are not in keys. A commented `# KEY=` line is documentation and is not
+// reported.
+func unusedKeys(tmpl string, keys []string) []string {
+	want := map[string]bool{}
+	for _, k := range keys {
+		want[strings.TrimSpace(k)] = true
+	}
+	seen := map[string]bool{}
+	var unused []string
+	for _, line := range strings.Split(tmpl, "\n") {
+		m := keyLine.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil || want[m[1]] || seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		unused = append(unused, m[1])
+	}
+	sort.Strings(unused)
+	return unused
 }
