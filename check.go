@@ -10,7 +10,7 @@ var (
 	secretName = regexp.MustCompile(`(SECRET|TOKEN|PASSWORD|PASSWD|_PASS$|PRIVATE|(^|_)KEY$|API_KEY|MNEMONIC|SEED)`)
 	bareAction = regexp.MustCompile(`^\{\{\s*\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$`)
 	// A template line that declares KEY, commented or not: `KEY=` or `# KEY=`.
-	declared = regexp.MustCompile(`^(?:#\s*)?([A-Za-z_][A-Za-z0-9_]*)=`)
+	declared = regexp.MustCompile(`^(?:#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=`)
 )
 
 // templateProblems lists secret-like keys that carry a literal value or a df default

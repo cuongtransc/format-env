@@ -29,8 +29,10 @@ const usage = `Usage:
                                           fail if a secret-like key has a value in the template;
                                           the regexp names more secret-like keys
   fenv --missing <keys_file|-> <env_dir>  list the keys (one per line) the template does not declare
-  fenv --keys <keys_file|-> <env_dir>     fail unless the keys (one per line) and the template's keys
-                                          are the same set; names each difference`
+  fenv --keys <keys_file|-> [--check-template …] <env_dir>
+                                          fail unless the keys (one per line) and the template's keys
+                                          are the same set; with --check-template, both checks run
+                                          and every finding is printed`
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("fenv", flag.ContinueOnError)
@@ -62,50 +64,63 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
+	given := map[string]bool{}
+	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	// A flag that would be silently ignored is a check the caller believes ran.
 	switch {
-	case *checkTemplate:
-		var extra *regexp.Regexp
-		if *secretPattern != "" {
-			if extra, err = regexp.Compile(*secretPattern); err != nil {
-				fmt.Fprintf(stderr, "fenv: --secret-pattern: %v\n", err)
+	case given["secret-pattern"] && !*checkTemplate:
+		fmt.Fprintln(stderr, "fenv: --secret-pattern needs --check-template")
+		return exitError
+	case given["missing"] && (given["keys"] || *checkTemplate):
+		fmt.Fprintln(stderr, "fenv: --missing runs alone; use --keys with --check-template")
+		return exitError
+	}
+
+	tmplPath := filepath.Join(envDir, "_template.env")
+	switch {
+	case given["keys"] || *checkTemplate:
+		found := false
+		if given["keys"] {
+			keys, err := readKeys(*keysFile, stdin)
+			if err != nil {
+				fmt.Fprintf(stderr, "fenv: --keys: %v\n", err)
 				return exitError
 			}
+			if len(keys) == 0 {
+				// An extractor that matched nothing would report every template key as unused.
+				fmt.Fprintln(stderr, "fenv: --keys: no keys given")
+				return exitError
+			}
+			for _, k := range missingKeys(string(templateContent), keys) {
+				fmt.Fprintf(stdout, "%s: in the key list, not declared in %s\n", k, tmplPath)
+				found = true
+			}
+			for _, k := range unusedKeys(string(templateContent), keys) {
+				fmt.Fprintf(stdout, "%s: set in %s, not in the key list\n", k, tmplPath)
+				found = true
+			}
 		}
-		bad := templateProblems(string(templateContent), extra)
-		for _, k := range bad {
-			fmt.Fprintf(stdout, "%s: secret-like key must be bare (%s={{ .%s }}) in the template\n", k, k, k)
+		if *checkTemplate {
+			var extra *regexp.Regexp
+			if *secretPattern != "" {
+				if extra, err = regexp.Compile(*secretPattern); err != nil {
+					fmt.Fprintf(stderr, "fenv: --secret-pattern: %v\n", err)
+					return exitError
+				}
+			}
+			for _, k := range templateProblems(string(templateContent), extra) {
+				fmt.Fprintf(stdout, "%s: secret-like key must be bare (%s={{ .%s }}) in the template\n", k, k, k)
+				found = true
+			}
 		}
-		if len(bad) > 0 {
+		if found {
 			return exitFound
 		}
 		return 0
-	case *keysFile != "":
-		keys, err := readKeys(*keysFile, stdin)
-		if err != nil {
-			fmt.Fprintf(stderr, "fenv: %v\n", err)
-			return exitError
-		}
-		if strings.TrimSpace(strings.Join(keys, "")) == "" {
-			// An extractor that matched nothing would report every template key as unused.
-			fmt.Fprintln(stderr, "fenv: --keys: no keys given")
-			return exitError
-		}
-		absent := missingKeys(string(templateContent), keys)
-		unused := unusedKeys(string(templateContent), keys)
-		for _, k := range absent {
-			fmt.Fprintf(stdout, "%s: in the key list, not declared in the template\n", k)
-		}
-		for _, k := range unused {
-			fmt.Fprintf(stdout, "%s: in the template, not in the key list\n", k)
-		}
-		if len(absent)+len(unused) > 0 {
-			return exitFound
-		}
-		return 0
-	case *missing != "":
+	case given["missing"]:
 		keys, err := readKeys(*missing, stdin)
 		if err != nil {
-			fmt.Fprintf(stderr, "fenv: %v\n", err)
+			fmt.Fprintf(stderr, "fenv: --missing: %v\n", err)
 			return exitError
 		}
 		absent := missingKeys(string(templateContent), keys)
@@ -135,7 +150,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// readKeys reads one key per line from a file, or from stdin for "-".
+// readKeys reads one key per line from a file, or from stdin for "-". Blank lines and
+// lines starting with # are skipped.
 func readKeys(name string, stdin io.Reader) ([]string, error) {
 	var b []byte
 	var err error
@@ -144,7 +160,14 @@ func readKeys(name string, stdin io.Reader) ([]string, error) {
 	} else {
 		b, err = os.ReadFile(name)
 	}
-	return strings.Split(string(b), "\n"), err
+	var keys []string
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") {
+			keys = append(keys, line)
+		}
+	}
+	return keys, err
 }
 
 func main() {
